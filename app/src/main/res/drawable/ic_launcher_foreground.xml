@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft ambient drop shadow -->
+    <path
+        android:fillColor="#24000000"
+        android:pathData="M36,30.5h36c4.97,0 9,4.03 9,9v36c0,4.97 -4.03,9 -9,9h-36c-4.97,0 -9,-4.03 -9,-9v-36c0,-4.97 4.03,-9 9,-9z" />
+    <path
+        android:fillColor="#18000000"
+        android:pathData="M36,29.5h36c4.69,0 8.5,3.81 8.5,8.5v36c0,4.69 -3.81,8.5 -8.5,8.5h-36c-4.69,0 -8.5,-3.81 -8.5,-8.5v-36c0,-4.69 3.81,-8.5 8.5,-8.5z" />
+
+    <!-- Main calendar card body (28..80, 29..81) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,29h36c4.42,0 8,3.58 8,8v36c0,4.42 -3.58,8 -8,8h-36c-4.42,0 -8,-3.58 -8,-8v-36c0,-4.42 3.58,-8 8,-8z" />
+
+    <!-- Crimson calendar header (28..80, 29..43) -->
+    <path android:pathData="M36,29h36c4.42,0 8,3.58 8,8v6h-52v-6c0,-4.42 3.58,-8 8,-8z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="28"
+                android:startY="29"
+                android:endX="80"
+                android:endY="43"
+                android:type="linear">
+                <item android:color="#D92634" android:offset="0.0" />
+                <item android:color="#B31B26" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle header bottom divider -->
+    <path
+        android:fillColor="#14000000"
+        android:pathData="M28,43h52v1h-52z" />
+
+    <!-- Calendar binding rings (cutout sockets + crisp white/silver pins) -->
+    <path
+        android:fillColor="#38000000"
+        android:pathData="M41.5,31.5m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path
+        android:fillColor="#38000000"
+        android:pathData="M66.5,31.5m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path
+        android:fillColor="#F8F9FA"
+        android:pathData="M41.5,24.5c1.38,0 2.5,1.12 2.5,2.5v4.5c0,1.38 -1.12,2.5 -2.5,2.5s-2.5,-1.12 -2.5,-2.5V27c0,-1.38 1.12,-2.5 2.5,-2.5z" />
+    <path
+        android:fillColor="#F8F9FA"
+        android:pathData="M66.5,24.5c1.38,0 2.5,1.12 2.5,2.5v4.5c0,1.38 -1.12,2.5 -2.5,2.5s-2.5,-1.12 -2.5,-2.5V27c0,-1.38 1.12,-2.5 2.5,-2.5z" />
+
+    <!-- Row 1: Lecture (Teal) + Time slot -->
+    <path
+        android:fillColor="#148175"
+        android:pathData="M36.5,49h19c1.38,0 2.5,1.12 2.5,2.5v1c0,1.38 -1.12,2.5 -2.5,2.5h-19c-1.38,0 -2.5,-1.12 -2.5,-2.5v-1c0,-1.38 1.12,-2.5 2.5,-2.5z" />
+    <path
+        android:fillColor="#DDE1E8"
+        android:pathData="M63.5,49h8c1.38,0 2.5,1.12 2.5,2.5v1c0,1.38 -1.12,2.5 -2.5,2.5h-8c-1.38,0 -2.5,-1.12 -2.5,-2.5v-1c0,-1.38 1.12,-2.5 2.5,-2.5z" />
+
+    <!-- Row 2: Practice (Green) + Lab (Orange) -->
+    <path
+        android:fillColor="#299A19"
+        android:pathData="M36.5,59h10c1.38,0 2.5,1.12 2.5,2.5v1c0,1.38 -1.12,2.5 -2.5,2.5h-10c-1.38,0 -2.5,-1.12 -2.5,-2.5v-1c0,-1.38 1.12,-2.5 2.5,-2.5z" />
+    <path
+        android:fillColor="#CF6B21"
+        android:pathData="M54.5,59h17c1.38,0 2.5,1.12 2.5,2.5v1c0,1.38 -1.12,2.5 -2.5,2.5h-17c-1.38,0 -2.5,-1.12 -2.5,-2.5v-1c0,-1.38 1.12,-2.5 2.5,-2.5z" />
+
+    <!-- Row 3: Session / Today (Crimson) + Time slot -->
+    <path
+        android:fillColor="#CA202E"
+        android:pathData="M36.5,69h23c1.38,0 2.5,1.12 2.5,2.5v1c0,1.38 -1.12,2.5 -2.5,2.5h-23c-1.38,0 -2.5,-1.12 -2.5,-2.5v-1c0,-1.38 1.12,-2.5 2.5,-2.5z" />
+    <path
+        android:fillColor="#DDE1E8"
+        android:pathData="M67.5,69h4c1.38,0 2.5,1.12 2.5,2.5v1c0,1.38 -1.12,2.5 -2.5,2.5h-4c-1.38,0 -2.5,-1.12 -2.5,-2.5v-1c0,-1.38 1.12,-2.5 2.5,-2.5z" />
+</vector>

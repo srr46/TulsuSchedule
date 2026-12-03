@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand colors from tulsu.ru -->
+    <color name="tulsu_red_primary">#892422</color>
+    <color name="tulsu_red_accent">#CA202E</color>
+    <color name="tulsu_red_dark">#651614</color>
+    <color name="tulsu_red_light">#F8E9E9</color>
+
+    <!-- Adaptive semantic colors (Light Theme; Dark overrides in values-night/colors.xml) -->
+    <color name="app_bg">#F4F5F7</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="surface_elevated">#F0F1F4</color>
+    <color name="today_highlight_bg">#FDF0F1</color>
+    <color name="today_border">#CA202E</color>
+    <color name="today_title_text">#A31B26</color>
+    <color name="accent_adaptive">#CA202E</color>
+    <color name="tonal_container">#FCE8EA</color>
+    <color name="tonal_on_container">#892422</color>
+    <color name="text_primary">#1C1D20</color>
+    <color name="text_secondary">#636770</color>
+    <color name="border_subtle">#E2E4E9</color>
+    <color name="chip_bg">#ECEEF2</color>
+    <color name="bottom_nav_indicator">#1FCA202E</color>
+
+    <!-- Legacy aliases kept for safety -->
+    <color name="dark_background">#181617</color>
+    <color name="dark_surface">#252223</color>
+    <color name="dark_surface_variant">#332F30</color>
+    <color name="dark_surface_high">#3A2225</color>
+    <color name="dark_text_primary">#F5F5F5</color>
+    <color name="dark_text_secondary">#B0A8AA</color>
+    <color name="dark_divider">#3D3739</color>
+
+    <color name="light_background">#F4F5F7</color>
+    <color name="light_surface">#FFFFFF</color>
+    <color name="light_surface_variant">#F0F1F4</color>
+    <color name="light_text_primary">#1C1D20</color>
+    <color name="light_text_secondary">#636770</color>
+    <color name="light_divider">#E2E4E9</color>
+
+    <!-- Official tulsu.ru/schedule solid card colors -->
+    <color name="lesson_lecture_bg">#148175</color>
+    <color name="lesson_practice_bg">#299A19</color>
+    <color name="lesson_lab_bg">#CF6B21</color>
+    <color name="lesson_session_bg">#CA202E</color>
+
+    <!-- Subtle pill / overlay colors inside colored lesson cards -->
+    <color name="lesson_card_pill_bg">#33000000</color>
+    <color name="lesson_card_subtext">#E6FFFFFF</color>
+
+    <!-- Academic Progress (Успеваемость) Grade Colors -->
+    <color name="grade_excellent">#1B8A3D</color>
+    <color name="grade_good">#7CB342</color>
+    <color name="grade_pass">#2E7D32</color>
+    <color name="grade_satisfactory">#E67E22</color>
+    <color name="grade_fail">#CA202E</color>
+    <color name="grade_neutral">#757575</color>
+
+    <!-- Soft card highlight tints for grades (Light mode) -->
+    <color name="grade_excellent_soft">#E8F5E9</color>
+    <color name="grade_good_soft">#F1F8E9</color>
+    <color name="grade_satisfactory_soft">#FFF3E0</color>
+    <color name="grade_fail_soft">#FFEBEE</color>
+    <color name="grade_neutral_soft">#F2F2F4</color>
+
+    <!-- Utility colors -->
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+    <color name="gold">#FFD700</color>
+    <color name="transparent">#00000000</color>
+</resources>

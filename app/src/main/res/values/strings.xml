@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ТулГУ • Расписание</string>
+    <string name="nav_schedule">Расписание</string>
+    <string name="nav_progress">Успеваемость</string>
+    <string name="search_hint">Группа, преподаватель или аудитория…</string>
+    <string name="empty_prompt">Введите номер группы, ФИО преподавателя или аудиторию</string>
+    <string name="loading_schedule">Загрузка расписания…</string>
+    <string name="loading_progress">Загрузка успеваемости…</string>
+    <string name="schedule_not_found">Расписание не найдено</string>
+    <string name="today">Сегодня</string>
+    <string name="filter_all">Все пары</string>
+    <string name="filter_session">Сессия</string>
+    <string name="calendar_stages">Учебный график</string>
+    <string name="favorites">Избранное</string>
+    <string name="toggle_theme">Сменить тему</string>
+    <string name="offline_cache_notice">Офлайн-режим • Нет интернета</string>
+    <string name="clear">Очистить</string>
+    <string name="close">Закрыть</string>
+    <string name="refresh">Обновить</string>
+    <string name="no_lessons">В этот день занятий нет</string>
+    <string name="teacher_tulsu_site">Страница преподавателя на tulsu.ru</string>
+    <string name="opening_teacher_page">Поиск страницы преподавателя на tulsu.ru…</string>
+    <string name="progress_affair_hint">Номер зачётной книжки</string>
+    <string name="progress_group_hint">Учебная группа</string>
+    <string name="progress_search_btn">Показать</string>
+    <string name="progress_empty_prompt">Введите номер зачётной книжки и учебной группы, чтобы увидеть оценки и задолженности</string>
+    <string name="recredit_footnote">* — возможна переаттестация</string>
+</resources>

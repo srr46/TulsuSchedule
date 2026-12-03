@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Refined Dark Theme with high contrast and clean neutral surfaces -->
+    <color name="app_bg">#181617</color>
+    <color name="surface_card">#252223</color>
+    <color name="surface_elevated">#332F30</color>
+    <color name="today_highlight_bg">#3A2225</color>
+    <color name="today_border">#D93845</color>
+    <color name="today_title_text">#FFFFFF</color>
+    <color name="accent_adaptive">#FF6B76</color>
+    <color name="tonal_container">#462629</color>
+    <color name="tonal_on_container">#FFDAD9</color>
+    <color name="text_primary">#F5F5F5</color>
+    <color name="text_secondary">#B0A8AA</color>
+    <color name="border_subtle">#3D3739</color>
+    <color name="chip_bg">#332F30</color>
+    <color name="bottom_nav_indicator">#38E03E4C</color>
+
+    <!-- Soft card highlight tints for grades (Dark mode) -->
+    <color name="grade_excellent_soft">#1B3322</color>
+    <color name="grade_good_soft">#26361A</color>
+    <color name="grade_satisfactory_soft">#3B2B1A</color>
+    <color name="grade_fail_soft">#401E22</color>
+    <color name="grade_neutral_soft">#2E2A2B</color>
+</resources>
