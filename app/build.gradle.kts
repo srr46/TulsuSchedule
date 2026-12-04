@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+base {
+    archivesName.set("TulsuSchedule")
+}
+
 android {
     namespace = "ru.tulsu.schedule"
     compileSdk = 36
@@ -38,6 +42,13 @@ android {
 
     buildFeatures {
         viewBinding = true
+    }
+
+    applicationVariants.all {
+        outputs.all {
+            val output = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
+            output.outputFileName = "TulsuSchedule.apk"
+        }
     }
 }
 
