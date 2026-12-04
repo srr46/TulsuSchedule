@@ -575,16 +575,20 @@ class ScheduleRepository(
             add("DISCIP" to lesson.discipline.trim())
         }
 
+        var bestGroups = lesson.allGroups
         for ((field, value) in lookupTargets) {
             val candidates = fetchLessonsForLookup(field, value)
             if (candidates.isNotEmpty()) {
                 val matched = extractMatchingGroups(lesson, candidates)
                 if (matched.isNotEmpty()) {
-                    return@withContext mergeLessonGroups(lesson.allGroups, matched)
+                    val merged = mergeLessonGroups(bestGroups, matched)
+                    if (merged.size > bestGroups.size) {
+                        return@withContext merged
+                    }
                 }
             }
         }
-        lesson.allGroups
+        bestGroups
     }
 
     private suspend fun fetchLessonsForLookup(searchField: String, searchValue: String): List<Lesson> {
@@ -700,28 +704,31 @@ data class ProgressBundle(
 )
 
 internal fun extractMatchingGroups(lesson: MergedLesson, candidates: List<Lesson>): List<GroupInfo> {
+    fun normSpace(s: String): String = s.trim().replace(Regex("""\s+"""), " ")
+    fun normTime(s: String): String = s.replace(Regex("""\s+"""), "")
+
     val targetDate = lesson.date.trim()
-    val targetTime = lesson.time.trim()
-    val targetDisc = lesson.discipline.trim()
-    val targetKow = lesson.kindOfWork.trim()
-    val targetAud = lesson.primaryAuditorium?.trim()
-    val targetTeacher = lesson.primaryTeacher?.trim()
+    val targetTime = normTime(lesson.time)
+    val targetDisc = normSpace(lesson.discipline)
+    val targetKow = normSpace(lesson.kindOfWork)
+    val targetAud = lesson.primaryAuditorium?.let(::normSpace)
+    val targetTeacher = lesson.primaryTeacher?.let(::normSpace)
 
     val slotMatches = candidates.filter { candidate ->
         candidate.date.trim() == targetDate &&
-            candidate.time.trim() == targetTime &&
-            candidate.discipline.trim().equals(targetDisc, ignoreCase = true) &&
-            candidate.kindOfWork.trim().equals(targetKow, ignoreCase = true)
+            normTime(candidate.time) == targetTime &&
+            normSpace(candidate.discipline).equals(targetDisc, ignoreCase = true) &&
+            normSpace(candidate.kindOfWork).equals(targetKow, ignoreCase = true)
     }
     if (slotMatches.isEmpty()) return emptyList()
 
     val strictMatches = slotMatches.filter { candidate ->
         val audOk = targetAud.isNullOrBlank() ||
             candidate.auditorium.isNullOrBlank() ||
-            candidate.auditorium.trim().equals(targetAud, ignoreCase = true)
+            normSpace(candidate.auditorium).equals(targetAud, ignoreCase = true)
         val teacherOk = targetTeacher.isNullOrBlank() ||
             candidate.teacher.isNullOrBlank() ||
-            candidate.teacher.trim().equals(targetTeacher, ignoreCase = true)
+            normSpace(candidate.teacher).equals(targetTeacher, ignoreCase = true)
         audOk && teacherOk
     }
 

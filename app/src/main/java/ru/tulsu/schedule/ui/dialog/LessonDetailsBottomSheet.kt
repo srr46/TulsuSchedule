@@ -10,6 +10,8 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.chip.Chip
 import kotlinx.coroutines.launch
@@ -125,12 +127,26 @@ class LessonDetailsBottomSheet : BottomSheetDialogFragment() {
         renderGroupChips(data.allGroups)
 
         if (!activeGroupQuery.isNullOrBlank()) {
+            binding.progressDetailsGroups.visibility = View.VISIBLE
             viewLifecycleOwner.lifecycleScope.launch {
                 val fullGroups = viewModel.loadAllGroupsForLesson(data)
-                if (_binding != null && fullGroups.size > displayedGroups.size) {
+                val b = _binding ?: return@launch
+                b.progressDetailsGroups.visibility = View.GONE
+                if (fullGroups.size > displayedGroups.size) {
                     renderGroupChips(fullGroups)
+                    expandBottomSheetIfNeeded()
                 }
             }
+        }
+    }
+
+    private fun expandBottomSheetIfNeeded() {
+        val bottomSheet = (dialog as? BottomSheetDialog)
+            ?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            ?: return
+        BottomSheetBehavior.from(bottomSheet).apply {
+            skipCollapsed = true
+            state = BottomSheetBehavior.STATE_EXPANDED
         }
     }
 

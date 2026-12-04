@@ -63,11 +63,25 @@ class LessonVariantsBottomSheet : BottomSheetDialogFragment() {
 
         val allVariants = data.variants
         val adapter = VariantsAdapter(
-            onEntityClick = { query ->
-                dismiss()
-                onEntityClick?.invoke(query)
+            onVariantClick = { variant ->
+                val singleLesson = data.copy(
+                    id = "${data.id}|${variant.auditorium.orEmpty()}|${variant.teacher.orEmpty()}",
+                    variants = listOf(variant)
+                )
+                LessonDetailsBottomSheet.newInstance(
+                    lesson = singleLesson,
+                    onEntityClick = { query ->
+                        dismissAllowingStateLoss()
+                        onEntityClick?.invoke(query)
+                    },
+                    onTeacherSiteClick = { teacher ->
+                        dismissAllowingStateLoss()
+                        onTeacherSiteClick?.invoke(teacher)
+                    }
+                ).show(parentFragmentManager, "lesson_details")
             },
             onTeacherSiteClick = { teacher ->
+                dismiss()
                 onTeacherSiteClick?.invoke(teacher)
             }
         )
@@ -101,7 +115,7 @@ class LessonVariantsBottomSheet : BottomSheetDialogFragment() {
     }
 
     private class VariantsAdapter(
-        private val onEntityClick: (String) -> Unit,
+        private val onVariantClick: (LessonVariant) -> Unit,
         private val onTeacherSiteClick: (String) -> Unit
     ) : RecyclerView.Adapter<VariantsAdapter.VariantVH>() {
 
@@ -117,7 +131,7 @@ class LessonVariantsBottomSheet : BottomSheetDialogFragment() {
             val binding = ItemLessonVariantBinding.inflate(
                 LayoutInflater.from(parent.context), parent, false
             )
-            return VariantVH(binding, onEntityClick, onTeacherSiteClick)
+            return VariantVH(binding, onVariantClick, onTeacherSiteClick)
         }
 
         override fun onBindViewHolder(holder: VariantVH, position: Int) {
@@ -128,16 +142,17 @@ class LessonVariantsBottomSheet : BottomSheetDialogFragment() {
 
         class VariantVH(
             private val binding: ItemLessonVariantBinding,
-            private val onEntityClick: (String) -> Unit,
+            private val onVariantClick: (LessonVariant) -> Unit,
             private val onTeacherSiteClick: (String) -> Unit
         ) : RecyclerView.ViewHolder(binding.root) {
 
             fun bind(variant: LessonVariant) {
+                binding.cardVariant.setOnClickListener { onVariantClick(variant) }
+
                 val teacher = variant.teacher
                 if (!teacher.isNullOrBlank()) {
                     binding.tvVariantTeacher.visibility = View.VISIBLE
                     binding.tvVariantTeacher.text = teacher
-                    binding.tvVariantTeacher.setOnClickListener { onEntityClick(teacher) }
                     binding.btnVariantTeacherSite.visibility = View.VISIBLE
                     binding.btnVariantTeacherSite.setOnClickListener { onTeacherSiteClick(teacher) }
                 } else {
@@ -149,7 +164,6 @@ class LessonVariantsBottomSheet : BottomSheetDialogFragment() {
                 if (!aud.isNullOrBlank()) {
                     binding.tvVariantAuditorium.visibility = View.VISIBLE
                     binding.tvVariantAuditorium.text = aud
-                    binding.tvVariantAuditorium.setOnClickListener { onEntityClick(aud) }
                 } else {
                     binding.tvVariantAuditorium.visibility = View.GONE
                 }
