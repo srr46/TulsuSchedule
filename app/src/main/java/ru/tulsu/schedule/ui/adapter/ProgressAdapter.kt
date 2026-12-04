@@ -1,6 +1,7 @@
 package ru.tulsu.schedule.ui.adapter
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -13,17 +14,20 @@ import ru.tulsu.schedule.data.model.GradeStatus
 import ru.tulsu.schedule.data.model.MarkItem
 import ru.tulsu.schedule.data.model.ProgressListItem
 import ru.tulsu.schedule.data.model.TermGroup
+import ru.tulsu.schedule.databinding.ItemProgressAttestationHeaderBinding
 import ru.tulsu.schedule.databinding.ItemProgressMarkBinding
 import ru.tulsu.schedule.databinding.ItemProgressTermHeaderBinding
 
 class ProgressAdapter(
     private val onTermClick: (termNumber: Int) -> Unit,
+    private val onAttestationHeaderClick: (termNumber: Int) -> Unit,
     private val onTeacherSiteClick: (teacherName: String) -> Unit
 ) : ListAdapter<ProgressListItem, RecyclerView.ViewHolder>(DIFF_CALLBACK) {
 
     companion object {
         private const val VIEW_TYPE_TERM = 0
         private const val VIEW_TYPE_MARK = 1
+        private const val VIEW_TYPE_ATTESTATION_HEADER = 2
 
         private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<ProgressListItem>() {
             override fun areItemsTheSame(oldItem: ProgressListItem, newItem: ProgressListItem): Boolean {
@@ -39,6 +43,8 @@ class ProgressAdapter(
     override fun getItemViewType(position: Int): Int {
         return when (getItem(position)) {
             is ProgressListItem.TermHeader -> VIEW_TYPE_TERM
+            is ProgressListItem.AttestationHeader -> VIEW_TYPE_ATTESTATION_HEADER
+            is ProgressListItem.AttestationRowItem,
             is ProgressListItem.MarkRowItem -> VIEW_TYPE_MARK
         }
     }
@@ -50,6 +56,10 @@ class ProgressAdapter(
                 ItemProgressTermHeaderBinding.inflate(inflater, parent, false),
                 onTermClick
             )
+            VIEW_TYPE_ATTESTATION_HEADER -> AttestationHeaderVH(
+                ItemProgressAttestationHeaderBinding.inflate(inflater, parent, false),
+                onAttestationHeaderClick
+            )
             else -> MarkRowVH(
                 ItemProgressMarkBinding.inflate(inflater, parent, false),
                 onTeacherSiteClick
@@ -60,6 +70,8 @@ class ProgressAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val item = getItem(position)) {
             is ProgressListItem.TermHeader -> (holder as TermHeaderVH).bind(item.group)
+            is ProgressListItem.AttestationHeader -> (holder as AttestationHeaderVH).bind(item)
+            is ProgressListItem.AttestationRowItem -> (holder as MarkRowVH).bind(item.item)
             is ProgressListItem.MarkRowItem -> (holder as MarkRowVH).bind(item.item)
         }
     }
@@ -92,6 +104,22 @@ class ProgressAdapter(
 
             binding.cardTermHeader.setOnClickListener {
                 onTermClick(group.termNumber)
+            }
+        }
+    }
+
+    class AttestationHeaderVH(
+        private val binding: ItemProgressAttestationHeaderBinding,
+        private val onAttestationHeaderClick: (Int) -> Unit
+    ) : RecyclerView.ViewHolder(binding.root) {
+
+        fun bind(item: ProgressListItem.AttestationHeader) {
+            binding.tvAttestationCountPill.text = item.count.toString()
+            binding.ivAttestationExpand.setImageResource(
+                if (item.isExpanded) R.drawable.ic_expand_less else R.drawable.ic_expand_more
+            )
+            binding.layoutAttestationHeader.setOnClickListener {
+                onAttestationHeaderClick(item.termNumber)
             }
         }
     }
@@ -155,6 +183,10 @@ class ProgressAdapter(
             if (item.hasRetake) {
                 binding.tvMarkRetake.visibility = View.VISIBLE
                 binding.tvMarkRetake.text = item.retake
+                val retakeColorRes = if (item.isNotRequired) R.color.grade_neutral else R.color.grade_fail
+                binding.tvMarkRetake.backgroundTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(ctx, retakeColorRes)
+                )
             } else {
                 binding.tvMarkRetake.visibility = View.GONE
             }

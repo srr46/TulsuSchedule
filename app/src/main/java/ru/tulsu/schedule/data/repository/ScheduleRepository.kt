@@ -16,7 +16,7 @@ import ru.tulsu.schedule.data.model.CalendarEvent
 import ru.tulsu.schedule.data.model.DateBounds
 import ru.tulsu.schedule.data.model.DictionaryItem
 import ru.tulsu.schedule.data.model.EntityDetailInfo
-import ru.tulsu.schedule.data.model.GradeStatus
+import ru.tulsu.schedule.data.model.GroupInfo
 import ru.tulsu.schedule.data.model.Lesson
 import ru.tulsu.schedule.data.model.LessonVariant
 import ru.tulsu.schedule.data.model.MarkItem
@@ -24,6 +24,7 @@ import ru.tulsu.schedule.data.model.MergedLesson
 import ru.tulsu.schedule.data.model.ScheduleDay
 import ru.tulsu.schedule.data.model.TermGroup
 import ru.tulsu.schedule.data.model.TimeSlot
+import ru.tulsu.schedule.data.model.mergeLessonGroups
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -55,6 +56,7 @@ class ScheduleRepository(
         private const val KEY_CACHED_MARKS_PREFIX = "cache_marks_"
 
         private val teacherUrlMemCache = ConcurrentHashMap<String, String>()
+        private val lessonLookupMemCache = ConcurrentHashMap<String, List<Lesson>>()
     }
 
     var savedQuery: String?
@@ -335,6 +337,9 @@ class ScheduleRepository(
             }
 
             val lessons = scheduleResult.getOrThrow()
+            if (searchField != "GROUP_P" && lessons.isNotEmpty()) {
+                lessonLookupMemCache["$searchField|$query"] = lessons
+            }
             val days = withContext(Dispatchers.Default) {
                 organizeAndMergeLessons(lessons)
             }
@@ -563,6 +568,43 @@ class ScheduleRepository(
         }
     }
 
+    suspend fun loadAllGroupsForLesson(lesson: MergedLesson): List<GroupInfo> = withContext(Dispatchers.IO) {
+        val lookupTargets = buildList {
+            lesson.primaryTeacher?.takeIf { it.isNotBlank() }?.let { add("PREP" to it.trim()) }
+            lesson.primaryAuditorium?.takeIf { it.isNotBlank() }?.let { add("AUD" to it.trim()) }
+            add("DISCIP" to lesson.discipline.trim())
+        }
+
+        for ((field, value) in lookupTargets) {
+            val candidates = fetchLessonsForLookup(field, value)
+            if (candidates.isNotEmpty()) {
+                val matched = extractMatchingGroups(lesson, candidates)
+                if (matched.isNotEmpty()) {
+                    return@withContext mergeLessonGroups(lesson.allGroups, matched)
+                }
+            }
+        }
+        lesson.allGroups
+    }
+
+    private suspend fun fetchLessonsForLookup(searchField: String, searchValue: String): List<Lesson> {
+        val cacheKey = "$searchField|$searchValue"
+        lessonLookupMemCache[cacheKey]?.let { return it }
+
+        if (isOnline()) {
+            val res = api.getSchedule(searchField, searchValue)
+            if (res.isSuccess) {
+                val lessons = res.getOrThrow()
+                if (lessons.isNotEmpty()) {
+                    lessonLookupMemCache[cacheKey] = lessons
+                    return lessons
+                }
+            }
+        }
+
+        return getCachedSchedule(searchValue)?.rawLessons.orEmpty()
+    }
+
     // --- Academic Progress (Успеваемость) ---
 
     suspend fun loadProgress(
@@ -611,47 +653,6 @@ class ScheduleRepository(
         Result.success(bundle)
     }
 
-    private fun buildProgressBundle(
-        affair: String,
-        group: String,
-        marks: List<MarkItem>,
-        isFromCache: Boolean
-    ): ProgressBundle {
-        val groupedByTerm = marks.groupBy { it.termInt }
-        val sortedTerms = groupedByTerm.keys.sortedDescending()
-
-        val terms = sortedTerms.map { termNum ->
-            val termItems = groupedByTerm[termNum].orEmpty()
-            val hasMarks = termItems.any { it.markTitle.isNotBlank() }
-            val failedCount = termItems.count { it.gradeStatus == GradeStatus.FAIL }
-            val passedCount = termItems.count {
-                it.gradeStatus == GradeStatus.EXCELLENT ||
-                    it.gradeStatus == GradeStatus.GOOD ||
-                    it.gradeStatus == GradeStatus.PASS ||
-                    it.gradeStatus == GradeStatus.SATISFACTORY
-            }
-            TermGroup(
-                termNumber = termNum,
-                termLabel = "$termNum семестр",
-                items = termItems,
-                isExpanded = hasMarks,
-                hasMarks = hasMarks,
-                failedCount = failedCount,
-                passedCount = passedCount
-            )
-        }
-
-        val hasAnyRecredit = marks.any { it.hasRecredit }
-        return ProgressBundle(
-            affair = affair,
-            group = group,
-            rawMarks = marks,
-            terms = terms,
-            hasAnyRecredit = hasAnyRecredit,
-            isFromCache = isFromCache
-        )
-    }
-
     private fun getCachedProgress(affair: String, group: String): ProgressBundle? {
         return try {
             val raw = prefs.getString("${KEY_CACHED_MARKS_PREFIX}${affair}_$group", null) ?: return null
@@ -697,3 +698,74 @@ data class ProgressBundle(
     val hasAnyRecredit: Boolean,
     val isFromCache: Boolean
 )
+
+internal fun extractMatchingGroups(lesson: MergedLesson, candidates: List<Lesson>): List<GroupInfo> {
+    val targetDate = lesson.date.trim()
+    val targetTime = lesson.time.trim()
+    val targetDisc = lesson.discipline.trim()
+    val targetKow = lesson.kindOfWork.trim()
+    val targetAud = lesson.primaryAuditorium?.trim()
+    val targetTeacher = lesson.primaryTeacher?.trim()
+
+    val slotMatches = candidates.filter { candidate ->
+        candidate.date.trim() == targetDate &&
+            candidate.time.trim() == targetTime &&
+            candidate.discipline.trim().equals(targetDisc, ignoreCase = true) &&
+            candidate.kindOfWork.trim().equals(targetKow, ignoreCase = true)
+    }
+    if (slotMatches.isEmpty()) return emptyList()
+
+    val strictMatches = slotMatches.filter { candidate ->
+        val audOk = targetAud.isNullOrBlank() ||
+            candidate.auditorium.isNullOrBlank() ||
+            candidate.auditorium.trim().equals(targetAud, ignoreCase = true)
+        val teacherOk = targetTeacher.isNullOrBlank() ||
+            candidate.teacher.isNullOrBlank() ||
+            candidate.teacher.trim().equals(targetTeacher, ignoreCase = true)
+        audOk && teacherOk
+    }
+
+    val chosen = strictMatches.ifEmpty { slotMatches }
+    return chosen.flatMap { it.groups }
+}
+
+internal fun buildProgressBundle(
+    affair: String,
+    group: String,
+    marks: List<MarkItem>,
+    isFromCache: Boolean
+): ProgressBundle {
+    val groupedByTerm = marks.groupBy { it.termInt }
+    val sortedTerms = groupedByTerm.keys.sortedDescending()
+
+    val terms = sortedTerms.map { termNum ->
+        val termItems = groupedByTerm[termNum].orEmpty()
+        val (attestationItems, regularItems) = termItems.partition { it.isAttestation }
+        val hasRegularMarks = regularItems.any { it.markTitle.isNotBlank() }
+        val hasAttestationMarks = attestationItems.any { it.markTitle.isNotBlank() || it.mark.isNotBlank() }
+        val hasMarks = hasRegularMarks || hasAttestationMarks
+        val failedCount = regularItems.count { it.countsAsDebt }
+        val passedCount = regularItems.count { it.countsAsPassed }
+        TermGroup(
+            termNumber = termNum,
+            termLabel = "$termNum семестр",
+            regularItems = regularItems,
+            attestationItems = attestationItems,
+            isExpanded = hasMarks,
+            isAttestationsExpanded = !hasRegularMarks && hasAttestationMarks,
+            hasMarks = hasMarks,
+            failedCount = failedCount,
+            passedCount = passedCount
+        )
+    }
+
+    val hasAnyRecredit = marks.any { it.hasRecredit }
+    return ProgressBundle(
+        affair = affair,
+        group = group,
+        rawMarks = marks,
+        terms = terms,
+        hasAnyRecredit = hasAnyRecredit,
+        isFromCache = isFromCache
+    )
+}

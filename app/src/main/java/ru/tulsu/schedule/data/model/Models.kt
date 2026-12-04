@@ -50,6 +50,42 @@ data class GroupInfo(
         get() = if (!subgroup.isNullOrBlank()) "$groupName ($subgroup)" else groupName
 }
 
+fun mergeLessonGroups(baseGroups: List<GroupInfo>, extraGroups: List<GroupInfo>): List<GroupInfo> {
+    if (extraGroups.isEmpty()) return baseGroups
+    val result = ArrayList<GroupInfo>(baseGroups.size + extraGroups.size)
+    val seenDisplay = HashSet<String>()
+    val baseNamesWithSubgroup = HashSet<String>()
+
+    for (g in baseGroups) {
+        val key = g.displayName.trim().lowercase()
+        if (seenDisplay.add(key)) {
+            result.add(g)
+            if (!g.subgroup.isNullOrBlank()) {
+                baseNamesWithSubgroup.add(g.groupName.trim().lowercase())
+            }
+        }
+    }
+
+    for (g in extraGroups) {
+        val groupKey = g.groupName.trim().lowercase()
+        if (g.subgroup.isNullOrBlank() && baseNamesWithSubgroup.contains(groupKey)) {
+            continue
+        }
+        val key = g.displayName.trim().lowercase()
+        if (seenDisplay.add(key)) {
+            result.add(g)
+        }
+    }
+    return result
+}
+
+fun orderGroupsWithActiveFirst(groups: List<GroupInfo>, activeGroupQuery: String?): List<GroupInfo> {
+    val active = activeGroupQuery?.trim().orEmpty()
+    if (active.isEmpty() || groups.isEmpty()) return groups
+    val (matching, others) = groups.partition { it.groupName.trim().equals(active, ignoreCase = true) }
+    return matching + others
+}
+
 data class Lesson(
     @SerializedName("DATE_Z")
     val date: String,
@@ -214,6 +250,13 @@ enum class GradeStatus {
     NEUTRAL
 }
 
+private val ATTESTATION_DISCIPLINE_REGEX = Regex(
+    """\(\s*(?:[а-яa-z]*\s+)?(?:\d+\s*)?атт(?:естац[а-я]*)?\.?\s*\d*\s*\)|\bатт\.?\s*\d+\b|\bаттестац[а-я]*\s*\d+\b""",
+    RegexOption.IGNORE_CASE
+)
+private val ATTESTATION_NUMBER_REGEX = Regex("""\d+""")
+private val MULTI_WHITESPACE_REGEX = Regex("""\s+""")
+
 data class MarkItem(
     @SerializedName("TERM")
     val term: String = "",
@@ -237,6 +280,38 @@ data class MarkItem(
     val hasRetake: Boolean get() = retake.isNotBlank()
 
     val hasGrade: Boolean get() = markTitle.isNotBlank() || mark.isNotBlank()
+
+    val isAttestation: Boolean
+        get() {
+            val disc = discipline.trim()
+            val title = markTitle.trim().lowercase()
+            return ATTESTATION_DISCIPLINE_REGEX.containsMatchIn(disc) ||
+                title.contains("аттестов") ||
+                title.contains("не аттест")
+        }
+
+    val attestationBadgeLabel: String
+        get() {
+            val match = ATTESTATION_DISCIPLINE_REGEX.find(discipline)?.value
+            val num = match?.let { ATTESTATION_NUMBER_REGEX.find(it)?.value }
+            return if (num != null) "Атт $num" else "Атт"
+        }
+
+    val disciplineWithoutAttestation: String
+        get() {
+            val cleaned = ATTESTATION_DISCIPLINE_REGEX.replace(discipline, "")
+                .replace(MULTI_WHITESPACE_REGEX, " ")
+                .trim()
+                .trimEnd('-', '—', ',', ':', ';')
+                .trim()
+            return cleaned.ifEmpty { discipline.trim() }
+        }
+
+    val isNotRequired: Boolean
+        get() {
+            val title = markTitle.trim().lowercase()
+            return title.contains("не должен") || title.contains("не предусмотрен")
+        }
 
     val gradeStatus: GradeStatus
         get() {
@@ -268,13 +343,33 @@ data class MarkItem(
                 }
             }
         }
+
+    val isPassed: Boolean
+        get() = gradeStatus == GradeStatus.EXCELLENT ||
+            gradeStatus == GradeStatus.GOOD ||
+            gradeStatus == GradeStatus.PASS ||
+            gradeStatus == GradeStatus.SATISFACTORY
+
+    val isFailed: Boolean
+        get() = gradeStatus == GradeStatus.FAIL
+
+    val countsAsPassed: Boolean
+        get() = !isAttestation && isPassed
+
+    val countsAsDebt: Boolean
+        get() = !isAttestation && isFailed
+
+    val countsForRetake: Boolean
+        get() = hasRetake && !isNotRequired
 }
 
 data class TermGroup(
     val termNumber: Int,
     val termLabel: String,
-    val items: List<MarkItem>,
+    val regularItems: List<MarkItem>,
+    val attestationItems: List<MarkItem>,
     val isExpanded: Boolean,
+    val isAttestationsExpanded: Boolean,
     val hasMarks: Boolean,
     val failedCount: Int,
     val passedCount: Int
@@ -287,8 +382,29 @@ sealed class ProgressListItem {
         override val itemId: String = "term_${group.termNumber}"
     }
 
-    data class MarkRowItem(val termNumber: Int, val index: Int, val item: MarkItem) : ProgressListItem() {
+    data class AttestationHeader(
+        val termNumber: Int,
+        val count: Int,
+        val isExpanded: Boolean
+    ) : ProgressListItem() {
+        override val itemId: String = "att_header_$termNumber"
+    }
+
+    data class MarkRowItem(
+        val termNumber: Int,
+        val index: Int,
+        val item: MarkItem
+    ) : ProgressListItem() {
         override val itemId: String = "mark_${termNumber}_${index}_${item.discipline}"
+    }
+
+    data class AttestationRowItem(
+        val termNumber: Int,
+        val index: Int,
+        val item: MarkItem,
+        val isLast: Boolean
+    ) : ProgressListItem() {
+        override val itemId: String = "att_mark_${termNumber}_${index}_${item.discipline}"
     }
 }
 

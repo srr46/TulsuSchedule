@@ -47,8 +47,9 @@ class ScheduleFragment : Fragment() {
     private val tickerHandler = Handler(Looper.getMainLooper())
     private val minuteTicker = object : Runnable {
         override fun run() {
+            viewModel.refreshDayStatesIfNeeded()
             refreshTodayTimeBadges()
-            tickerHandler.postDelayed(this, 30_000L)
+            scheduleNextMinuteTick()
         }
     }
 
@@ -73,9 +74,22 @@ class ScheduleFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        refreshTodayTimeBadges()
-        tickerHandler.removeCallbacks(minuteTicker)
-        tickerHandler.postDelayed(minuteTicker, 30_000L)
+        if (!isHidden) {
+            viewModel.refreshDayStatesIfNeeded()
+            refreshTodayTimeBadges()
+            scheduleNextMinuteTick()
+        }
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (hidden) {
+            tickerHandler.removeCallbacks(minuteTicker)
+        } else {
+            viewModel.refreshDayStatesIfNeeded()
+            refreshTodayTimeBadges()
+            scheduleNextMinuteTick()
+        }
     }
 
     override fun onPause() {
@@ -83,9 +97,16 @@ class ScheduleFragment : Fragment() {
         tickerHandler.removeCallbacks(minuteTicker)
     }
 
+    private fun scheduleNextMinuteTick() {
+        tickerHandler.removeCallbacks(minuteTicker)
+        val nowMs = System.currentTimeMillis()
+        val delayMs = 60_000L - (nowMs % 60_000L) + 150L
+        tickerHandler.postDelayed(minuteTicker, delayMs)
+    }
+
     private fun refreshTodayTimeBadges() {
-        if (_binding == null) return
-        // Rebind only today's items to keep countdowns accurate with minimal work
+        val binding = _binding ?: return
+        // Rebind only today's items so alpha (past) and timers update cleanly
         val flatList = flatAdapter.currentList
         if (flatList.isNotEmpty()) {
             val firstToday = flatList.indexOfFirst {
@@ -95,13 +116,23 @@ class ScheduleFragment : Fragment() {
                 val lastToday = flatList.indexOfLast {
                     it is ru.tulsu.schedule.data.model.ScheduleListItem.LessonItem && it.isToday
                 }
-                flatAdapter.notifyItemRangeChanged(firstToday, lastToday - firstToday + 1)
+                val count = lastToday - firstToday + 1
+                if (binding.rvScheduleList.isComputingLayout) {
+                    binding.rvScheduleList.post {
+                        if (_binding != null) {
+                            flatAdapter.notifyItemRangeChanged(firstToday, count)
+                        }
+                    }
+                } else {
+                    flatAdapter.notifyItemRangeChanged(firstToday, count)
+                }
             }
         }
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
+        tickerHandler.removeCallbacks(minuteTicker)
         _binding = null
     }
 

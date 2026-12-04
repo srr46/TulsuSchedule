@@ -26,4 +26,5 @@
     <string name="progress_search_btn">Показать</string>
     <string name="progress_empty_prompt">Введите номер зачётной книжки и учебной группы, чтобы увидеть оценки и задолженности</string>
     <string name="recredit_footnote">* — возможна переаттестация</string>
+    <string name="progress_attestations_title">Промежуточная аттестация</string>
 </resources>

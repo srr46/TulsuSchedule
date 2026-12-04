@@ -12,6 +12,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.tulsu.schedule.data.model.DictionaryItem
 import ru.tulsu.schedule.data.model.EntityDetailInfo
+import ru.tulsu.schedule.data.model.GroupInfo
+import ru.tulsu.schedule.data.model.MergedLesson
 import ru.tulsu.schedule.data.model.ProgressListItem
 import ru.tulsu.schedule.data.model.ScheduleListItem
 import ru.tulsu.schedule.data.repository.ProgressBundle
@@ -66,10 +68,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val progressFlatItems: LiveData<List<ProgressListItem>> = _progressFlatItems
 
     private val expandedTerms = mutableSetOf<Int>()
+    private val expandedAttestationTerms = mutableSetOf<Int>()
     private var currentProgressBundle: ProgressBundle? = null
 
     var currentQuery: String? = null
         private set
+
+    val currentSearchField: String?
+        get() = currentBundle?.searchField
 
     private val scheduleHistoryStack = ArrayDeque<String>()
 
@@ -230,6 +236,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    suspend fun loadAllGroupsForLesson(lesson: MergedLesson): List<GroupInfo> {
+        return repository.loadAllGroupsForLesson(lesson)
+    }
+
+    fun refreshDayStatesIfNeeded() {
+        val bundle = currentBundle ?: return
+        val cal = java.util.Calendar.getInstance()
+        val todayStr = String.format(
+            java.util.Locale.US,
+            "%02d.%02d.%04d",
+            cal.get(java.util.Calendar.DAY_OF_MONTH),
+            cal.get(java.util.Calendar.MONTH) + 1,
+            cal.get(java.util.Calendar.YEAR)
+        )
+        val alreadyMatches = bundle.days.firstOrNull { it.isToday }?.dateStr == todayStr
+        if (alreadyMatches) return
+        val hasTodayInDays = bundle.days.any { it.dateStr == todayStr }
+        val hadAnyToday = bundle.days.any { it.isToday }
+        if (!hasTodayInDays && !hadAnyToday) return
+
+        val dateFormat = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.forLanguageTag("ru"))
+        val startOfToday = cal.apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val endOfToday = startOfToday + 86_400_000L
+
+        val updatedDays = bundle.days.map { day ->
+            val parsedTime = try {
+                dateFormat.parse(day.dateStr)?.time
+            } catch (_: Exception) {
+                null
+            }
+            if (parsedTime != null) {
+                day.copy(
+                    isToday = parsedTime in startOfToday until endOfToday,
+                    isPast = parsedTime < startOfToday
+                )
+            } else {
+                day
+            }
+        }
+        val updatedBundle = bundle.copy(days = updatedDays)
+        currentBundle = updatedBundle
+        viewModelScope.launch {
+            rebuildScheduleViews(updatedBundle)
+        }
+    }
+
     fun resolveTeacherUrl(teacherName: String, onResolved: (String) -> Unit) {
         viewModelScope.launch {
             val url = repository.resolveTeacherPageUrl(teacherName)
@@ -248,9 +305,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 currentProgressBundle = bundle
                 expandedTerms.clear()
                 bundle.terms.filter { it.isExpanded }.forEach { expandedTerms.add(it.termNumber) }
+                expandedAttestationTerms.clear()
+                bundle.terms.filter { it.isAttestationsExpanded }.forEach { expandedAttestationTerms.add(it.termNumber) }
                 // If no term has marks yet, expand the latest term so the user sees upcoming disciplines
                 if (expandedTerms.isEmpty() && bundle.terms.isNotEmpty()) {
-                    expandedTerms.add(bundle.terms.first().termNumber)
+                    val firstTerm = bundle.terms.first()
+                    expandedTerms.add(firstTerm.termNumber)
+                    if (firstTerm.attestationItems.isNotEmpty() && firstTerm.regularItems.isEmpty()) {
+                        expandedAttestationTerms.add(firstTerm.termNumber)
+                    }
                 }
                 rebuildProgressList(bundle)
                 _progressState.value = ProgressUiState.Success(bundle)
@@ -276,14 +339,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         currentProgressBundle?.let { rebuildProgressList(it) }
     }
 
+    fun toggleTermAttestationsExpanded(termNumber: Int) {
+        if (expandedAttestationTerms.contains(termNumber)) {
+            expandedAttestationTerms.remove(termNumber)
+        } else {
+            expandedAttestationTerms.add(termNumber)
+        }
+        currentProgressBundle?.let { rebuildProgressList(it) }
+    }
+
     private fun rebuildProgressList(bundle: ProgressBundle) {
         val list = ArrayList<ProgressListItem>()
         for (term in bundle.terms) {
             val expanded = expandedTerms.contains(term.termNumber)
-            list.add(ProgressListItem.TermHeader(term.copy(isExpanded = expanded)))
+            val attestationsExpanded = expandedAttestationTerms.contains(term.termNumber)
+            list.add(
+                ProgressListItem.TermHeader(
+                    term.copy(
+                        isExpanded = expanded,
+                        isAttestationsExpanded = attestationsExpanded
+                    )
+                )
+            )
             if (expanded) {
-                term.items.forEachIndexed { idx, mark ->
+                term.regularItems.forEachIndexed { idx, mark ->
                     list.add(ProgressListItem.MarkRowItem(term.termNumber, idx, mark))
+                }
+                if (term.attestationItems.isNotEmpty()) {
+                    list.add(
+                        ProgressListItem.AttestationHeader(
+                            termNumber = term.termNumber,
+                            count = term.attestationItems.size,
+                            isExpanded = attestationsExpanded
+                        )
+                    )
+                    if (attestationsExpanded) {
+                        val lastAttIdx = term.attestationItems.lastIndex
+                        term.attestationItems.forEachIndexed { idx, mark ->
+                            list.add(
+                                ProgressListItem.AttestationRowItem(
+                                    termNumber = term.termNumber,
+                                    index = idx,
+                                    item = mark,
+                                    isLast = idx == lastAttIdx
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }

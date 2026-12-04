@@ -49,18 +49,22 @@ class FlatScheduleAdapter(
             return ContextCompat.getColor(context, resId)
         }
 
+        fun currentMinutesOfDay(): Int {
+            val nowCal = Calendar.getInstance()
+            return nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+        }
+
         fun resolveLessonTimeState(
             lesson: MergedLesson,
             isToday: Boolean,
-            isPastDay: Boolean
+            isPastDay: Boolean,
+            nowMinutes: Int = currentMinutesOfDay()
         ): LessonTimeState {
             if (isPastDay) return LessonTimeState.PAST
             if (!isToday) return LessonTimeState.UPCOMING
 
             val start = lesson.startMinutes ?: return LessonTimeState.UPCOMING
             val end = lesson.endMinutes ?: return LessonTimeState.UPCOMING
-            val nowCal = Calendar.getInstance()
-            val nowMinutes = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
 
             return when {
                 nowMinutes in start until end -> LessonTimeState.ONGOING
@@ -69,39 +73,43 @@ class FlatScheduleAdapter(
             }
         }
 
-        fun formatCountdownText(
-            lesson: MergedLesson,
-            isToday: Boolean,
-            timeState: LessonTimeState,
-            compact: Boolean = false
-        ): String? {
-            if (!isToday) return null
-            val start = lesson.startMinutes ?: return null
-            val end = lesson.endMinutes ?: return null
-            val nowCal = Calendar.getInstance()
-            val nowMinutes = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+        /**
+         * Returns the startMinutes of the immediate next upcoming lesson today ONLY when
+         * no lesson today is currently ongoing (i.e. the previous lesson has already ended).
+         */
+        fun findNextUpcomingStartMinutesIfNoOngoing(
+            items: List<ScheduleListItem>,
+            nowMinutes: Int = currentMinutesOfDay()
+        ): Int? {
+            var hasOngoingToday = false
+            var earliestUpcomingStart: Int? = null
 
-            return when (timeState) {
-                LessonTimeState.ONGOING -> {
-                    val left = end - nowMinutes
-                    val dur = formatDurationRu(left)
-                    if (compact) "● До конца $dur" else "● Сейчас • до конца $dur"
+            for (item in items) {
+                if (item !is ScheduleListItem.LessonItem || !item.isToday) continue
+                val start = item.lesson.startMinutes ?: continue
+                val end = item.lesson.endMinutes ?: continue
+
+                if (nowMinutes in start until end) {
+                    hasOngoingToday = true
+                    break
                 }
-                LessonTimeState.UPCOMING -> {
-                    val untilStart = start - nowMinutes
-                    val dur = formatDurationRu(untilStart)
-                    if (compact) "Через $dur" else "Начнётся через $dur"
+                if (nowMinutes < start) {
+                    if (earliestUpcomingStart == null || start < earliestUpcomingStart) {
+                        earliestUpcomingStart = start
+                    }
                 }
-                LessonTimeState.PAST -> null
             }
+
+            return if (hasOngoingToday) null else earliestUpcomingStart
         }
 
-        fun computeOngoingProgressPercent(lesson: MergedLesson): Int {
+        fun computeOngoingProgressPercent(
+            lesson: MergedLesson,
+            nowMinutes: Int = currentMinutesOfDay()
+        ): Int {
             val start = lesson.startMinutes ?: return 0
             val end = lesson.endMinutes ?: return 0
             val total = (end - start).coerceAtLeast(1)
-            val nowCal = Calendar.getInstance()
-            val nowMinutes = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
             return (((nowMinutes - start) * 100) / total).coerceIn(0, 100)
         }
 
@@ -158,7 +166,15 @@ class FlatScheduleAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val item = getItem(position)) {
             is ScheduleListItem.DayHeader -> (holder as DayHeaderViewHolder).bind(item.day)
-            is ScheduleListItem.LessonItem -> (holder as LessonViewHolder).bind(item)
+            is ScheduleListItem.LessonItem -> {
+                val nowMinutes = currentMinutesOfDay()
+                val nextUpcomingStart = if (item.isToday) {
+                    findNextUpcomingStartMinutesIfNoOngoing(currentList, nowMinutes)
+                } else {
+                    null
+                }
+                (holder as LessonViewHolder).bind(item, nowMinutes, nextUpcomingStart)
+            }
         }
     }
 
@@ -200,10 +216,14 @@ class FlatScheduleAdapter(
         private val onLessonClick: (lesson: MergedLesson) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(item: ScheduleListItem.LessonItem) {
+        fun bind(
+            item: ScheduleListItem.LessonItem,
+            nowMinutes: Int,
+            nextUpcomingStartMinutes: Int?
+        ) {
             val ctx = binding.root.context
             val lesson = item.lesson
-            val timeState = resolveLessonTimeState(lesson, item.isToday, item.isPast)
+            val timeState = resolveLessonTimeState(lesson, item.isToday, item.isPast, nowMinutes)
 
             // Past days AND classes that already finished today become semi-transparent
             binding.root.alpha = if (timeState == LessonTimeState.PAST) 0.50f else 1.0f
@@ -223,23 +243,24 @@ class FlatScheduleAdapter(
             // Sleek live status footer inside the card (harmonizes with all 4 lesson colors)
             if (item.isToday && timeState == LessonTimeState.ONGOING) {
                 val end = lesson.endMinutes
-                val nowCal = Calendar.getInstance()
-                val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
-                val leftText = if (end != null) "осталось ${formatDurationRu(end - nowMin)}" else ""
+                val leftText = if (end != null) "осталось ${formatDurationRu(end - nowMinutes)}" else ""
 
                 binding.layoutLiveStatus.visibility = View.VISIBLE
                 binding.tvLiveStatusLeft.text = "● Идёт сейчас"
                 binding.tvLiveStatusRight.visibility = if (leftText.isNotEmpty()) View.VISIBLE else View.GONE
                 binding.tvLiveStatusRight.text = leftText
                 binding.progressLesson.visibility = View.VISIBLE
-                binding.progressLesson.progress = computeOngoingProgressPercent(lesson)
-            } else if (item.isToday && timeState == LessonTimeState.UPCOMING) {
+                binding.progressLesson.progress = computeOngoingProgressPercent(lesson, nowMinutes)
+            } else if (
+                item.isToday &&
+                timeState == LessonTimeState.UPCOMING &&
+                nextUpcomingStartMinutes != null &&
+                lesson.startMinutes == nextUpcomingStartMinutes
+            ) {
                 val start = lesson.startMinutes
-                val nowCal = Calendar.getInstance()
-                val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
                 if (start != null) {
                     binding.layoutLiveStatus.visibility = View.VISIBLE
-                    binding.tvLiveStatusLeft.text = "Начнётся через ${formatDurationRu(start - nowMin)}"
+                    binding.tvLiveStatusLeft.text = "Начнётся через ${formatDurationRu(start - nowMinutes)}"
                     binding.tvLiveStatusRight.visibility = View.GONE
                     binding.progressLesson.visibility = View.GONE
                 } else {

@@ -12,7 +12,6 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.recyclerview.widget.LinearLayoutManager
 import ru.tulsu.schedule.R
-import ru.tulsu.schedule.data.model.GradeStatus
 import ru.tulsu.schedule.data.repository.ProgressBundle
 import ru.tulsu.schedule.databinding.FragmentProgressBinding
 import ru.tulsu.schedule.ui.adapter.ProgressAdapter
@@ -78,6 +77,9 @@ class ProgressFragment : Fragment() {
         progressAdapter = ProgressAdapter(
             onTermClick = { termNumber ->
                 viewModel.toggleTermExpanded(termNumber)
+            },
+            onAttestationHeaderClick = { termNumber ->
+                viewModel.toggleTermAttestationsExpanded(termNumber)
             },
             onTeacherSiteClick = { teacherName ->
                 (activity as? MainActivity)?.openTeacherPageOnTulsu(teacherName)
@@ -192,14 +194,9 @@ class ProgressFragment : Fragment() {
         binding.tvProgressCacheNotice.visibility = if (bundle.isFromCache) View.VISIBLE else View.GONE
         binding.tvRecreditFootnote.visibility = if (bundle.hasAnyRecredit) View.VISIBLE else View.GONE
 
-        val passed = bundle.rawMarks.count {
-            it.gradeStatus == GradeStatus.EXCELLENT ||
-                it.gradeStatus == GradeStatus.GOOD ||
-                it.gradeStatus == GradeStatus.PASS ||
-                it.gradeStatus == GradeStatus.SATISFACTORY
-        }
-        val failed = bundle.rawMarks.count { it.gradeStatus == GradeStatus.FAIL }
-        val retakes = bundle.rawMarks.count { it.hasRetake }
+        val passed = bundle.rawMarks.count { it.countsAsPassed }
+        val failed = bundle.rawMarks.count { it.countsAsDebt }
+        val retakes = bundle.rawMarks.count { it.countsForRetake }
 
         binding.layoutProgressSummary.visibility = View.VISIBLE
         binding.tvSummaryPassed.text = "Сдано: $passed"

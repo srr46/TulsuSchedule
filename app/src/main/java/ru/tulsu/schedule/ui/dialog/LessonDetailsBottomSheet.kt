@@ -1,5 +1,6 @@
 package ru.tulsu.schedule.ui.dialog
 
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -8,10 +9,14 @@ import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.chip.Chip
+import kotlinx.coroutines.launch
 import ru.tulsu.schedule.R
+import ru.tulsu.schedule.data.model.GroupInfo
 import ru.tulsu.schedule.data.model.MergedLesson
+import ru.tulsu.schedule.data.model.orderGroupsWithActiveFirst
 import ru.tulsu.schedule.databinding.DialogLessonDetailsBinding
 import ru.tulsu.schedule.ui.adapter.FlatScheduleAdapter
 import ru.tulsu.schedule.ui.viewmodel.MainViewModel
@@ -26,6 +31,8 @@ class LessonDetailsBottomSheet : BottomSheetDialogFragment() {
     private var lesson: MergedLesson? = null
     private var onEntityClick: ((String) -> Unit)? = null
     private var onTeacherSiteClick: ((String) -> Unit)? = null
+    private var displayedGroups: List<GroupInfo> = emptyList()
+    private var activeGroupQuery: String? = null
 
     companion object {
         fun newInstance(
@@ -113,42 +120,72 @@ class LessonDetailsBottomSheet : BottomSheetDialogFragment() {
             true
         }
 
-        // Groups chips (tap -> schedule, long-press -> context menu with Info & Favorite)
-        val groups = data.allGroups
-        if (groups.isNotEmpty()) {
-            binding.layoutDetailsGroups.visibility = View.VISIBLE
-            binding.chipGroupDetailsGroups.removeAllViews()
-            for (g in groups) {
-                val isFav = viewModel.isFavorite(g.groupName)
-                val chip = Chip(ctx).apply {
-                    text = if (isFav) "★ ${g.displayName}" else g.displayName
-                    textSize = 12f
-                    isCheckable = false
-                    chipMinHeight = (ctx.resources.displayMetrics.density * 32).toFloat()
-                    chipBackgroundColor = ContextCompat.getColorStateList(
-                        ctx,
-                        if (isFav) R.color.tonal_container else R.color.chip_bg
-                    )
-                    setTextColor(
-                        ContextCompat.getColor(
-                            ctx,
-                            if (isFav) R.color.tonal_on_container else R.color.text_primary
-                        )
-                    )
-                    chipStrokeWidth = 0f
-                    setOnClickListener {
-                        dismiss()
-                        onEntityClick?.invoke(g.groupName)
+        // Groups chips (active group first and highlighted, followed by other groups)
+        activeGroupQuery = if (viewModel.currentSearchField == "GROUP_P") viewModel.currentQuery else null
+        renderGroupChips(data.allGroups)
+
+        if (!activeGroupQuery.isNullOrBlank()) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                val fullGroups = viewModel.loadAllGroupsForLesson(data)
+                if (_binding != null && fullGroups.size > displayedGroups.size) {
+                    renderGroupChips(fullGroups)
+                }
+            }
+        }
+    }
+
+    private fun renderGroupChips(groups: List<GroupInfo>) {
+        val ctx = context ?: return
+        val binding = _binding ?: return
+        displayedGroups = groups
+        val ordered = orderGroupsWithActiveFirst(groups, activeGroupQuery)
+        if (ordered.isEmpty()) {
+            binding.layoutDetailsGroups.visibility = View.GONE
+            return
+        }
+
+        binding.layoutDetailsGroups.visibility = View.VISIBLE
+        binding.chipGroupDetailsGroups.removeAllViews()
+        val density = ctx.resources.displayMetrics.density
+        val active = activeGroupQuery?.trim()
+
+        for (g in ordered) {
+            val isActive = !active.isNullOrBlank() && g.groupName.trim().equals(active, ignoreCase = true)
+            val isFav = viewModel.isFavorite(g.groupName)
+            val chip = Chip(ctx).apply {
+                text = if (isFav) "★ ${g.displayName}" else g.displayName
+                textSize = 12f
+                isCheckable = false
+                chipMinHeight = density * 32f
+                when {
+                    isActive -> {
+                        chipBackgroundColor = ContextCompat.getColorStateList(ctx, R.color.tulsu_red_primary)
+                        setTextColor(ContextCompat.getColor(ctx, R.color.white))
+                        setTypeface(typeface, Typeface.BOLD)
+                        chipStrokeWidth = 0f
                     }
-                    setOnLongClickListener { v ->
-                        showQuickEntityContextMenu(v, g.groupName)
-                        true
+                    isFav -> {
+                        chipBackgroundColor = ContextCompat.getColorStateList(ctx, R.color.tonal_container)
+                        setTextColor(ContextCompat.getColor(ctx, R.color.tonal_on_container))
+                        chipStrokeColor = ContextCompat.getColorStateList(ctx, R.color.today_border)
+                        chipStrokeWidth = density * 1f
+                    }
+                    else -> {
+                        chipBackgroundColor = ContextCompat.getColorStateList(ctx, R.color.chip_bg)
+                        setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
+                        chipStrokeWidth = 0f
                     }
                 }
-                binding.chipGroupDetailsGroups.addView(chip)
+                setOnClickListener {
+                    dismiss()
+                    onEntityClick?.invoke(g.groupName)
+                }
+                setOnLongClickListener { v ->
+                    showQuickEntityContextMenu(v, g.groupName)
+                    true
+                }
             }
-        } else {
-            binding.layoutDetailsGroups.visibility = View.GONE
+            binding.chipGroupDetailsGroups.addView(chip)
         }
     }
 
@@ -171,6 +208,7 @@ class LessonDetailsBottomSheet : BottomSheetDialogFragment() {
                 }
                 2 -> {
                     val added = viewModel.toggleFavoriteFor(targetQuery)
+                    renderGroupChips(displayedGroups)
                     Toast.makeText(
                         ctx,
                         if (added) "«$targetQuery» добавлено в избранное" else "«$targetQuery» убрано из избранного",
